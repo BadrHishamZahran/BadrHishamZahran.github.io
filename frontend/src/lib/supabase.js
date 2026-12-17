@@ -18,16 +18,48 @@ export const DEFAULT_CONTENT = {
   ],
 }
 
+const toTags = v =>
+  Array.isArray(v)
+    ? v
+    : typeof v === 'string'
+      ? v.split(',').map(t => t.trim()).filter(Boolean)
+      : []
+
 export async function loadContent() {
   if (!supabase) return DEFAULT_CONTENT
-  const { data, error } = await supabase.from('portfolio_content').select('content').eq('id', 1).maybeSingle()
+
+  const { data, error } = await supabase
+    .from('portfolio_content')
+    .select('content')
+    .eq('id', 1)
+    .maybeSingle()
+
   if (error) throw error
-  return data?.content ? { ...DEFAULT_CONTENT, ...data.content } : DEFAULT_CONTENT
+
+  const content = data?.content
+    ? { ...DEFAULT_CONTENT, ...data.content }
+    : DEFAULT_CONTENT
+
+  return {
+    ...content,
+    projects: (content.projects || []).map(project => ({
+      ...project,
+      tags: toTags(project.tags),
+    })),
+  }
 }
 
 export async function saveContent(content) {
   if (!supabase) throw new Error('Connect Supabase first. Check frontend/.env.')
-  const { error } = await supabase.from('portfolio_content').upsert({ id: 1, content, updated_at: new Date().toISOString() })
+
+  const normalized = {
+    ...content,
+    projects: (content.projects || []).map(p => ({ ...p, tags: toTags(p.tags) })),
+  }
+
+  const { error } = await supabase
+    .from('portfolio_content')
+    .upsert({ id: 1, content: normalized, updated_at: new Date().toISOString() })
   if (error) throw error
 }
 
